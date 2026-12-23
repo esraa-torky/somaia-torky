@@ -24,6 +24,8 @@ p{margin:0}button{font:inherit;color:inherit;cursor:pointer}
 .frame{grid-area:1/1;justify-self:center;width:var(--w);margin-inline:-100vw;will-change:transform;display:grid}
 .frame article{background:var(--cream);border-radius:12px;display:grid;grid-template-columns:1.12fr 1fr;gap:36px;padding:22px 30px;min-height:clamp(340px,calc(100svh - 396px),560px);opacity:.5;transition:opacity .4s}
 .frame.on article{opacity:1}
+/* until the script has placed the scenes, only the first one shows */
+.frames:not(:has(.on)) .frame:not(:first-child){visibility:hidden}.frames:not(:has(.on)) article{opacity:1}
 .media{container-type:size;display:flex;align-items:center;justify-content:center;gap:12px;min-width:0}
 .media>.shot,.quad{--h:min(100cqh,calc((100cqw - var(--gaps)*20px)/var(--sum)))}
 .shot{display:block;flex:none}.shot img{height:var(--h);width:auto;max-width:none}
