@@ -188,5 +188,17 @@
 
   new IntersectionObserver(function (es) { visible = es[0].intersectionRatio > .35; }, { threshold: [0, .35, .7] }).observe(reel);
   addEventListener('resize', measure);
+  // A phone may open a page it kept from before: ask for the current one, and load it when it differs (once for each version).
+  function fresh() {
+    var mine = document.documentElement.dataset.v;
+    fetch(location.pathname, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+      var now = (t.match(/<html[^>]* data-v="(\w+)"/) || [])[1];
+      if (!now || now === mine || viewer.open || ask.open || sessionStorage.getItem('fresh') === now) return;
+      sessionStorage.setItem('fresh', now); location.reload();
+    }).catch(function () {});
+  }
+  fresh();
+  addEventListener('pageshow', function (e) { if (e.persisted) fresh(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) fresh(); });
   measure(); setPlaying(!calm); requestAnimationFrame(tick);
 })();
