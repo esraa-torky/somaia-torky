@@ -1,4 +1,4 @@
-// The film strip: rests on each scene long enough to read it, then moves on by itself and loops.
+// The film strip: rests on each scene long enough to read it, then moves on by itself; after the last scene it winds back to the first.
 // The viewer can drag it, pause it, step through it or jump from the timeline.
 (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -12,18 +12,18 @@
   var viewer = $('viewer'), stage = $('v-scene'), vplay = $('v-play'), one = -1, dragged = false, ask = $('ask');
   var active = -1, step = 1, drag = null, last = 0;
   var mod = function (v) { return ((v % n) + n) % n; };
-  var near = function (d) { return mod(d + n / 2) - n / 2; }; // shortest way round the loop
+  var wind = null, WIND = 1.8; // running the whole strip back to its beginning (or on to its end): where from, and seconds so far
 
   function measure() { step = frames[0].offsetWidth + 14; draw(); }
   function draw() {
-    frames.forEach(function (f, i) { f.style.transform = 'translateX(' + (near(i - pos) * step * dir).toFixed(1) + 'px)'; });
-    var now = Math.round(mod(pos)) % n;
-    if (now !== active) {
+    frames.forEach(function (f, i) { f.style.transform = 'translateX(' + ((i - pos) * step * dir).toFixed(1) + 'px)'; });
+    var now = Math.max(0, Math.min(n - 1, Math.round(pos)));
+    if (now !== active && !wind) {
       if (frames[active]) { frames[active].classList.remove('on'); clips[active].removeAttribute('aria-current'); tab(active, -1); }
       active = now; frames[now].classList.add('on'); clips[now].setAttribute('aria-current', 'true'); tab(now, 0);
       if (viewer.open) enlarge();
     }
-    walker.style.insetInlineStart = head.style.insetInlineStart = Math.min(100, (mod(pos) + held) / n * 100) + '%';
+    walker.style.insetInlineStart = head.style.insetInlineStart = Math.max(0, Math.min(100, (pos + held) / n * 100)) + '%';
     reel.style.setProperty('--holes', (pos * step * -dir).toFixed(1) + 'px');
   }
   function tab(i, v) { [frames[i].firstElementChild].concat([].slice.call(frames[i].querySelectorAll('.see'))).forEach(function (b) { b.tabIndex = v; }); } // only the middle scene takes the keyboard; Enter opens it
@@ -32,13 +32,27 @@
     vplay.classList.toggle('playing', on);
     label.textContent = vplay.querySelector('.lbl').textContent = on ? play.dataset.pause : play.dataset.play;
   }
-  function go(i, byItself) { auto = !!byItself; if (!auto) held = 0; target = mod(i); }
+  function winding(w) { wind = w; reel.classList.toggle('wind', !!w); }
+  function go(i, byItself) {
+    auto = !!byItself; if (!auto) held = 0; target = mod(i); winding(null);
+    if (calm || Math.abs(target - pos) <= n / 2) return;
+    if (!viewer.open) { winding({ from: pos, held: held, t: 0 }); return; }
+    // the opened view has no strip to run: the scene itself comes in from the other side
+    var side = (target < pos ? -1 : 1) * dir;
+    pos = target; target = null; held = 0; draw();
+    viewer.style.setProperty('--from', side); stage.firstElementChild.classList.add('again');
+  }
   function tick(t) {
     var dt = Math.min(.05, (t - last) / 1000 || 0); last = t;
     if (!drag && target !== null) {
-      var d = near(target - pos);
-      if (calm || Math.abs(d) < .002) { pos = target; target = null; held = 0; }
-      else { pos += d * Math.min(1, dt * 7); if (auto) held = Math.max(0, near(target - pos)); }
+      var d = target - pos;
+      if (wind) {
+        wind.t = Math.min(1, wind.t + dt / WIND);
+        var w = wind.t, k = w < .5 ? 4 * w * w * w : 1 - Math.pow(2 - 2 * w, 3) / 2; // starts slowly, rushes, settles
+        pos = wind.from + (target - wind.from) * k; held = wind.held * (1 - k);
+        if (w === 1) { pos = target; target = null; held = 0; winding(null); }
+      } else if (calm || Math.abs(d) < .002) { pos = target; target = null; held = 0; }
+      else { pos += d * Math.min(1, dt * 7); if (auto) held = Math.max(0, target - pos); }
       draw();
     } else if (!drag && playing && !ask.open && (viewer.open ? one < 0 : visible)) {
       held += dt / frames[active].dataset.hold;
@@ -63,7 +77,7 @@
     var dx = e.clientX - drag.x;
     if (!drag.moved) {
       if (Math.abs(dx) < 7) return;
-      drag.moved = true; held = 0; target = null; reel.classList.add('drag');
+      drag.moved = true; held = 0; target = null; winding(null); reel.classList.add('drag');
     }
     pos = drag.pos - dir * dx / step; draw();
   });
